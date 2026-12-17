@@ -39,10 +39,12 @@ def check_device(args):
     if not args.device.startswith('cuda'):
         return 'WARN', f'running on {args.device}; the full run expects a GPU'
     if not torch.cuda.is_available():
-        return 'FAIL', 'PyTorch cannot see a CUDA GPU; install the CUDA build of torch'
+        return 'FAIL', ('PyTorch cannot see a CUDA GPU; run on a GPU node, and if nvidia-smi works there, install the torch '
+                        'build that matches its CUDA driver from pytorch.org')
     props = torch.cuda.get_device_properties(0)
     if args.dtype == 'bfloat16' and not torch.cuda.is_bf16_supported():
-        return 'FAIL', f'{props.name} has no bfloat16 support; add --dtype float16'
+        return 'FAIL', (f'{props.name} has no bfloat16 support; use an A100, H100, L40S, A6000 or RTX 3090 or newer, '
+                        'or add --dtype float32 if the GPU has about twice the memory (float16 can overflow in Gemma 3)')
     gb = props.total_memory / 2 ** 30
     return ('OK' if gb >= MIN_GPU_GB else 'WARN'), f'{props.name}, {gb:.0f} GB (about {MIN_GPU_GB} GB expected)'
 
@@ -52,7 +54,8 @@ def check_model(args):
     try:
         AutoConfig.from_pretrained(args.model)
     except Exception as error:
-        return 'FAIL', f'{args.model} cannot be loaded ({type(error).__name__}); accept its terms on Hugging Face and run `hf auth login`'
+        return 'FAIL', (f'{args.model} cannot be loaded ({type(error).__name__}); accept its terms on Hugging Face and run '
+                        '`hf auth login`; if the GPU nodes have no internet, download the model on a login node first')
     return 'OK', args.model
 
 

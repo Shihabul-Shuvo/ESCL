@@ -84,8 +84,9 @@ folder and are ignored by git.
 
 ## Installation
 
-You need Linux with an NVIDIA GPU of about 24 GB, Python 3.11, and about 30 GB of free disk space for the model cache
-and outputs, plus space for the datasets. From the repository folder:
+You need Linux with an NVIDIA GPU of about 24 GB with bfloat16 support (A100, H100, L40S, A6000, RTX 3090 or newer;
+not V100, T4 or P100), Python 3.11, and about 30 GB of free disk space for the model cache and outputs, plus space for
+the datasets. From the repository folder:
 
 ```bash
 python3.11 -m venv .venv
@@ -93,8 +94,11 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-The scripts use the environment in `.venv/` inside the repository folder, so create it there. On Linux, the PyTorch
-package from PyPI includes CUDA. On Windows, install the CUDA build of PyTorch 2.15.0 from pytorch.org first.
+The scripts use the environment in `.venv/` inside the repository folder, so create it there. Without Python 3.11 on
+the system, create the same folder with conda: `conda create -p .venv python=3.11`, then `conda activate ./.venv` and
+`pip install -r requirements.txt`. On Linux, the PyTorch package from PyPI includes CUDA. If the check reports that
+PyTorch cannot see the GPU although `nvidia-smi` works, install the PyTorch 2.15.0 build that matches the CUDA driver
+from pytorch.org. On Windows, install the CUDA build of PyTorch 2.15.0 from pytorch.org first.
 
 The backbone is [MedGemma-4B-IT](https://huggingface.co/google/medgemma-4b-it). Accept its terms on Hugging Face, then
 log in with a read token:
@@ -111,7 +115,7 @@ The scripts read the data folders from environment variables. Set the variables 
 
 | Variable | Content | Experiment | Source |
 |:---|:---|:---|:---|
-| `DATA_ROOT` | Annotation folder with `metadata/` and `manifest/` | `exp1`, `exp3` | From the team (see below) |
+| `DATA_ROOT` | Annotation folder with `metadata/` and `manifest/` | `exp1`, `exp3` | Project lead, or public sources (see below) |
 | `ISIC_IMAGES` | ISIC 2019 training images | `exp1` | [ISIC 2019 challenge](https://challenge.isic-archive.com/data/#2019) |
 | `IMA_MASKS` | IMA++ lesion masks (`segs.zip`, unzipped) | `exp1` | [Zenodo 14201693](https://zenodo.org/records/14201693) |
 | `INK_MASKS` | Missouri S&T ink-mark masks (`ISIC_2019_Inkmark_Masks.zip`, unzipped) | `exp1` | [Scholars' Mine, research data 15](https://scholarsmine.mst.edu/research_data/15/) (download in a browser) |
@@ -131,16 +135,17 @@ export NIH_IMAGES=/data/nih-chestxray14
 
 The annotation folder holds the label and cohort files that the code reads:
 
-| File | Experiment |
-|:---|:---|
-| `manifest/exp1_isic_ink_cohort.csv` | `exp1` |
-| `metadata/nih_chestxray14/Data_Entry_2017_v2020.csv` | `exp3` |
-| `metadata/google_expert_labels/google2019_nih-chest-xray-labels.csv.gz` | `exp3` |
-| `metadata/neatx_drain_labels/NIH-CX14_TubeAnnotations_NonExperts_aggregated.csv` | `exp3` |
+| File | Experiment | Source |
+|:---|:---|:---|
+| `manifest/exp1_isic_ink_cohort.csv` | `exp1` | Project lead only (built by us, see below) |
+| `metadata/nih_chestxray14/Data_Entry_2017_v2020.csv` | `exp3` | [NIH Clinical Center](https://nihcc.app.box.com/v/ChestXray-NIHCC) or its [Hugging Face mirror](https://huggingface.co/datasets/alkzar90/NIH-Chest-X-ray-dataset) |
+| `metadata/google_expert_labels/google2019_nih-chest-xray-labels.csv.gz` | `exp3` | [TorchXRayVision](https://github.com/mlmed/torchxrayvision) (Majkowska et al., 2020) |
+| `metadata/neatx_drain_labels/NIH-CX14_TubeAnnotations_NonExperts_aggregated.csv` | `exp3` | [NEATX, Zenodo 14944064](https://zenodo.org/records/14944064) |
 
-These files come from public sources with non-commercial or no-derivatives licenses, so they are not in this
-repository. Ask the team for the annotation folder. If you copy it to `data/` inside the repository, you can leave
-`DATA_ROOT` unset.
+The three `exp3` files are public, and you can download them yourself. The `exp1` cohort file is not online. We built
+it from ISIC 2019, DermArtifactDB, and IMA++ metadata, and IMA++ has a no-derivatives license, so the file is not in
+this repository. Ask the project lead for the annotation folder, which holds all four files with the same cohort that
+the project lead uses. If you copy it to `data/` inside the repository, you can leave `DATA_ROOT` unset.
 
 Experiment 3 uses every NIH image it finds, so download the full image set. A missing mask or label is never read as a
 negative. Images without a file are dropped and counted in the log.
@@ -182,8 +187,9 @@ reads that folder.
 | Message | What to do |
 |:---|:---|
 | `packages: not installed` or `versions differ` | Run `pip install -r requirements.txt` inside `.venv` |
-| `device: PyTorch cannot see a CUDA GPU` | Install the CUDA build of PyTorch and check the driver with `nvidia-smi` |
-| `model: ... cannot be loaded` | Accept the MedGemma terms on Hugging Face and run `hf auth login` |
+| `device: PyTorch cannot see a CUDA GPU` | Run on a GPU node; if `nvidia-smi` works there, install the PyTorch build that matches the driver |
+| `device: ... no bfloat16 support` | Use a newer GPU (see [Installation](#installation)) |
+| `model: ... cannot be loaded` | Accept the MedGemma terms on Hugging Face and run `hf auth login`; on GPU nodes without internet, see [Running on a cluster](#running-on-a-cluster) |
 | `data: folder not found for --ink-root` | Set the matching variable from the [data table](#data), here `INK_MASKS` |
 | `data: empty: ...` | A role or group has no images; check the image folder and the annotation folder |
 | `F response: 0 of ... memory cases` (`WARN`) | The finding memory will be empty; tell the team before the full run |
@@ -256,6 +262,42 @@ Experiment 3 skips `premise`, `memory` and `validate` and runs only the comparat
 
 The cue rates, tolerances, limits and penalty weights are fixed on development data before the test data are examined.
 Run `python main.py --help` for the full list.
+
+## Running on a cluster
+
+On a shared cluster with Slurm, install the environment and download the model on a login node, then run the check and
+the experiments as GPU jobs.
+
+1. Clone the repository on project or scratch storage, not in a small home folder. The model cache, the SIIM-ACR PNG
+   cache and the outputs need about 30 GB.
+2. On a login node, install the environment (see [Installation](#installation)), run `hf auth login`, and download
+   MedGemma into the repository cache:
+
+   ```bash
+   source scripts/env.sh
+   .venv/bin/hf download google/medgemma-4b-it
+   ```
+
+3. Submit one job per experiment, so that the experiments run in parallel on separate GPUs. For example, for
+   Experiment 2:
+
+   ```bash
+   #!/bin/bash
+   #SBATCH --job-name=escl-exp2
+   #SBATCH --gres=gpu:1
+   #SBATCH --cpus-per-task=8
+   #SBATCH --mem=64G
+   #SBATCH --time=48:00:00
+   cd /path/to/repo
+   export DATA_ROOT=/path/to/annotations SIIM_ROOT=/path/to/siim-acr HF_HUB_OFFLINE=1
+   EXPERIMENTS=exp2 bash scripts/check.sh
+   ```
+
+   Add the partition and account that your cluster requires. When the log ends with `READY`, change the last line to
+   `EXPERIMENTS=exp2 bash scripts/run_full.sh` and submit the job again. `HF_HUB_OFFLINE=1` makes the job use the
+   downloaded model without internet access.
+
+4. If a job reaches its time limit, submit it again. Finished stages and finished training runs are skipped.
 
 ## Outputs
 

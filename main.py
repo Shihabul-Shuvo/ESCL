@@ -5,6 +5,8 @@ import time
 from pathlib import Path
 
 CODE_ROOT = Path(__file__).resolve().parent
+os.environ.setdefault('HF_TOKEN_PATH', os.path.join(os.environ.get(
+    'HF_HOME', os.path.join(os.environ.get('XDG_CACHE_HOME', os.path.join(os.path.expanduser('~'), '.cache')), 'huggingface')), 'token'))
 for _key, _sub in (('HF_HOME', 'hf'), ('TORCH_HOME', 'torch'), ('XDG_CACHE_HOME', 'xdg'), ('MPLCONFIGDIR', 'mpl')):
     os.environ.setdefault(_key, str(CODE_ROOT / '.cache' / _sub))
 os.environ.setdefault('TOKENIZERS_PARALLELISM', 'false')

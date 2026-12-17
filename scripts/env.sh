@@ -1,6 +1,7 @@
 CODE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 unset VIRTUAL_ENV
 export PYTHONNOUSERSITE=1
+export HF_TOKEN_PATH="${HF_TOKEN_PATH:-${HF_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/huggingface}/token}"
 export HF_HOME="$CODE_ROOT/.cache/hf"
 export TORCH_HOME="$CODE_ROOT/.cache/torch"
 export XDG_CACHE_HOME="$CODE_ROOT/.cache/xdg"
